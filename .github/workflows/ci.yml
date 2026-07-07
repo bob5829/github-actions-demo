@@ -1,0 +1,58 @@
+# ============================================================
+# 工作流 1：基础 CI —— 代码检查 + 测试
+# 触发条件：push / PR 到 main 分支
+# ============================================================
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 环境变量（所有 job 共享）
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  # ─── Job 1: 代码质量检查 ───
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 🔧 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+
+      - name: 📦 安装依赖
+        run: npm ci
+
+      - name: 🔍 代码检查 (Lint)
+        run: npm run lint
+
+  # ─── Job 2: 多版本测试矩阵 ───
+  test:
+    needs: lint          # 等 lint 通过后才跑
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22, 24]   # 3 个 Node.js 版本并行跑
+    steps:
+      - name: 📥 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 🔧 安装 Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: "npm"
+
+      - name: 📦 安装依赖
+        run: npm ci
+
+      - name: 🧪 运行测试
+        run: npm test

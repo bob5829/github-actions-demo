@@ -1,0 +1,92 @@
+# ============================================================
+# 工作流 3：多环境部署流水线
+# 模拟 dev → staging → production 的完整部署流程
+# ============================================================
+name: Deploy Pipeline
+
+on:
+  workflow_run:
+    workflows: ["Docker Build & Publish"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "选择部署环境"
+        type: choice
+        required: true
+        default: dev
+        options:
+          - dev
+          - staging
+          - production
+
+jobs:
+  # ─── Step 1: 部署到开发环境（自动） ───
+  deploy-dev:
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - name: ✅ 模拟部署到 DEV
+        run: |
+          echo "========================================="
+          echo "  部署到 DEV 环境"
+          echo "  时间: $(date)"
+          echo "  Commit: ${{ github.sha }}"
+          echo "========================================="
+          sleep 3
+          echo "✅ DEV 部署完成"
+
+  # ─── Step 2: 部署到预发布环境（需要 dev 成功） ───
+  deploy-staging:
+    needs: deploy-dev
+    if: ${{ github.event.inputs.environment == 'staging' || github.event.inputs.environment == 'production' || github.event_name == 'workflow_run' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      # 模拟审批：需要手动确认（实际需要 GitHub Environment 设置）
+    steps:
+      - name: ⏳ 模拟部署到 STAGING
+        run: |
+          echo "========================================="
+          echo "  部署到 STAGING 环境"
+          echo "  时间: $(date)"
+          echo "  运行冒烟测试..."
+          echo "========================================="
+          sleep 3
+          echo "✅ STAGING 部署完成，冒烟测试通过"
+
+  # ─── Step 3: 部署到生产环境（需要 staging 成功 + 手动审批） ───
+  deploy-production:
+    needs: deploy-staging
+    if: ${{ github.event.inputs.environment == 'production' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      # GitHub 端需手动设置 required reviewers
+    steps:
+      - name: 🚀 模拟部署到 PRODUCTION
+        run: |
+          echo "========================================="
+          echo "  🚀 部署到 PRODUCTION 环境"
+          echo "  时间: $(date)"
+          echo "  执行滚动更新..."
+          echo "========================================="
+          sleep 3
+          echo "✅ PRODUCTION 部署完成"
+
+  # ─── Step 4: 部署通知 ───
+  notify:
+    needs: deploy-production
+    if: ${{ always() && needs.deploy-production.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📢 部署成功通知
+        run: |
+          echo "========================================="
+          echo "  🎉 所有环境部署完成！"
+          echo "  Dev       ✅"
+          echo "  Staging   ✅"
+          echo "  Production ✅"
+          echo "========================================="
